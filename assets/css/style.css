@@ -332,3 +332,28 @@ header a:focus-visible,header button:focus-visible{outline-color:#93c5fd}
 
 /* Browser autofill keeps the field's own colours (it painted a pale block in dark mode) */
 .input-wrap input:-webkit-autofill,.input-wrap input:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 1000px var(--bg) inset;-webkit-text-fill-color:var(--text);caret-color:var(--text)}
+
+
+/* ===== Mobile navbar: burger button opens a dropdown menu ===== */
+.menu-toggle,.nav-logout{display:none}
+.menu-toggle svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.menu-toggle path{transition:transform .25s ease,opacity .2s ease;transform-origin:12px 12px}
+.menu-toggle[aria-expanded="true"] .bar1{transform:translateY(6px) rotate(45deg)}
+.menu-toggle[aria-expanded="true"] .bar2{opacity:0}
+.menu-toggle[aria-expanded="true"] .bar3{transform:translateY(-6px) rotate(-45deg)}
+@media(max-width:960px){
+  :root{--header-h:68px}
+  header{flex-wrap:nowrap;justify-content:space-between;text-align:left;padding:10px 14px}
+  header h1{font-size:1.25rem}
+  header h1::before{display:none}
+  .menu-toggle{display:grid;place-items:center;width:44px;height:44px;padding:0}
+  header .header-actions{gap:8px}
+  header #account-link{display:none}
+  header nav{display:none;position:absolute;top:calc(100% + 8px);left:12px;right:12px;order:initial;width:auto;flex-direction:column;flex-wrap:nowrap;gap:2px;padding:10px;background:#1b0a42;border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 40px rgba(0,0,0,.45);max-height:calc(100vh - var(--header-h) - 24px);overflow-y:auto}
+  [data-theme="dark"] header nav{background:#0f0720}
+  header nav.open{display:flex}
+  header nav a{justify-content:flex-start;padding:12px 18px;font-size:1rem;border-radius:12px;width:100%}
+  header nav .nav-logout{display:inline-flex;margin-top:6px;border-top:1px solid rgba(255,255,255,.15);border-radius:0 0 12px 12px;color:#93c5fd}
+}
+.menu-toggle{cursor:pointer;color:#fff;background:transparent;border:2px solid #93c5fd;border-radius:999px;transition:all .25s}
+.menu-toggle:hover{box-shadow:var(--glow)}

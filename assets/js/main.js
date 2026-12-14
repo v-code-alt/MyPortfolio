@@ -1,12 +1,37 @@
 /* Portfolio page: log out link and active nav highlighting */
 (function () {
   // The top-right link logs the visitor out and returns to the login page
+  function logOut() {
+    try { localStorage.removeItem("session"); sessionStorage.removeItem("session"); } catch (e) {}
+  }
   var out = document.getElementById("account-link");
   if (out) {
     out.textContent = "Log out";
-    out.addEventListener("click", function () {
-      try { localStorage.removeItem("session"); sessionStorage.removeItem("session"); } catch (e) {}
+    out.addEventListener("click", logOut);
+  }
+  var outMenu = document.querySelector(".nav-logout");
+  if (outMenu) outMenu.addEventListener("click", logOut);
+
+  // Mobile menu: the burger button opens and closes the nav dropdown
+  var menuBtn = document.getElementById("menu-toggle");
+  var menuNav = document.getElementById("main-nav");
+  if (menuBtn && menuNav) {
+    function setMenu(open) {
+      menuNav.classList.toggle("open", open);
+      menuBtn.setAttribute("aria-expanded", String(open));
+      menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    }
+    menuBtn.addEventListener("click", function () {
+      setMenu(menuBtn.getAttribute("aria-expanded") !== "true");
     });
+    menuNav.addEventListener("click", function (e) { if (e.target.closest("a")) setMenu(false); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && menuNav.classList.contains("open")) { setMenu(false); menuBtn.focus(); }
+    });
+    document.addEventListener("click", function (e) {
+      if (!e.target.closest("header")) setMenu(false);
+    });
+    window.addEventListener("resize", function () { if (window.innerWidth > 960) setMenu(false); });
   }
 
   // Highlight the nav link of the section currently in view
