@@ -5,7 +5,7 @@
    falls back to the old direct-reset demo so the page keeps working. */
 window.EMAIL_CONFIG = {
   serviceId: "service_pemzdjl",    // e.g. "service_abc123"
-  templateId: "template_j9orb2n",   // e.g. "template_xyz789"
+  templateId: "template_d8qnoer",   // e.g. "template_xyz789"
   publicKey: "RZzSxq-drXg1h1POq",    // e.g. "AbCdEf123456"
   linkMinutes: 15   // how long a reset link stays valid
 };
