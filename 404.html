@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Page not found | Joellen Villaflores</title>
+    <link rel="icon" type="image/svg+xml" href="assets/img/favicon.svg">
+    <style>
+        body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font:16px/1.6 Arial,Helvetica,sans-serif;color:#241a3d;background:#eef3ff;text-align:left}
+        main{max-width:440px}
+        h1{font-size:2rem;color:#2b0f5e;margin:0 0 12px}
+        a{color:#1d4ed8;font-weight:600;text-decoration:underline}
+    </style>
+</head>
+<body>
+<main>
+    <h1>Page not found</h1>
+    <p>The page you are looking for does not exist or has moved.</p>
+    <p><a id="home" href="./">Back to the portfolio home page</a></p>
+</main>
+<script>
+    // On GitHub Pages project sites the repo name is the first path segment
+    var seg = location.pathname.split("/")[1];
+    if (seg && location.hostname.endsWith("github.io")) document.getElementById("home").href = "/" + seg + "/";
+</script>
+</body>
+</html>
