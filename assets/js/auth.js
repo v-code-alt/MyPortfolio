@@ -1,63 +1,19 @@
-/* Login, sign up and forgot password for a static site.
-   Front-end demo only: accounts live in this browser's localStorage, so this
-   does NOT protect anything. A real system needs a server to check passwords.
-   Reset links are emailed through EmailJS (see email-config.js and README.md);
-   because accounts live in one browser, a link only works in the browser that
-   asked for it. */
+/* Login, sign up and forgot password, backed by Supabase Auth.
+   Accounts are saved in your Supabase project, so they work on any device.
+   Supabase hashes the passwords and sends the confirmation and reset emails.
+   Setup: see README.md and supabase/schema.sql. */
 (function () {
   function $(id) { return document.getElementById(id); }
 
   /* Only run on the login page, so loading this file elsewhere cannot break the theme toggle */
   if (!$("login-form")) return;
 
-  /* ---------- Storage ---------- */
-  function read(store, key) {
-    try { return JSON.parse(window[store].getItem(key)); } catch (e) { return null; }
-  }
-  function users() { return read("localStorage", "users") || {}; }
-  function saveUsers(u) { localStorage.setItem("users", JSON.stringify(u)); }
-  function session() { return read("sessionStorage", "session") || read("localStorage", "session"); }
-  function endSession() {
-    try { localStorage.removeItem("session"); sessionStorage.removeItem("session"); } catch (e) {}
-  }
+  var sb = window.sb;
+  var redirectTo = location.href.split(/[?#]/)[0];
 
-  /* Passwords are stored as salted hashes, never as plain text */
-  function hex(buf) {
-    return Array.prototype.map.call(new Uint8Array(buf), function (b) {
-      return ("0" + b.toString(16)).slice(-2);
-    }).join("");
-  }
-  function newSalt() { return hex(crypto.getRandomValues(new Uint8Array(16))); }
-  function hash(text, salt) {
-    var enc = new TextEncoder();
-    return crypto.subtle.importKey("raw", enc.encode(text), "PBKDF2", false, ["deriveBits"])
-      .then(function (key) {
-        return crypto.subtle.deriveBits(
-          { name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, key, 256);
-      }).then(hex);
-  }
+  /* The old localStorage demo accounts are no longer used: remove them */
+  try { ["users", "session", "resets"].forEach(function (k) { localStorage.removeItem(k); sessionStorage.removeItem(k); }); } catch (e) {}
 
-  function sha(text) {
-    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(hex);
-  }
-
-  /* ---------- Reset emails (EmailJS) ---------- */
-  var cfg = window.EMAIL_CONFIG || {};
-  var linkMinutes = cfg.linkMinutes || 15;
-  function emailReady() { return !!(cfg.serviceId && cfg.templateId && cfg.publicKey); }
-  function sendEmail(params) {
-    return fetch("https://api.emailjs.com/api/v1.0/email/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        service_id: cfg.serviceId, template_id: cfg.templateId,
-        user_id: cfg.publicKey, template_params: params
-      })
-    }).then(function (r) { if (!r.ok) throw new Error("send failed"); });
-  }
-  /* Only a hash of each token is stored, with an expiry; the token itself exists only in the email */
-  function resets() { return read("localStorage", "resets") || {}; }
-  function saveResets(r) { localStorage.setItem("resets", JSON.stringify(r)); }
   function maskEmail(email) {
     var parts = email.split("@"), domain = parts[1].split(".");
     return parts[0].charAt(0) + "***@" + domain[0].charAt(0) + "***." + domain.slice(1).join(".");
@@ -187,7 +143,7 @@
   });
 
   /* ---------- Views ---------- */
-  var resetEmail = "", resetToken = null;
+  var resetEmail = "";
 
   function status(message, type) {
     var s = $("status");
@@ -221,130 +177,136 @@
       if (button.disabled || !validate(form)) return;
       button.disabled = true;
       Promise.resolve().then(handler)
-        .catch(function () {
-          status("Something went wrong. Open the site over https or localhost and allow browser storage.", "bad");
+        .catch(function (err) {
+          status(friendly(err), "bad");
         })
         .then(function () { button.disabled = false; });
     });
   }
 
+  function friendly(err) {
+    var m = ((err && err.message) || "").toLowerCase();
+    if ((err && err.status === 429) || m.indexOf("rate limit") > -1 || m.indexOf("only request this after") > -1) {
+      return "Too many attempts or emails. Please wait a minute and try again.";
+    }
+    if (m.indexOf("failed to fetch") > -1 || m.indexOf("network") > -1) {
+      return "Could not reach the server. Check your connection and try again.";
+    }
+    return "Something went wrong. Please try again.";
+  }
+
   onSubmit("signup-form", function () {
     var email = value("su-email").toLowerCase();
-    if (users()[email]) return setError("su-email", "An account with this email already exists.");
-    var user = { name: value("su-name"), salt: newSalt() };
-    return hash(value("su-password"), user.salt)
-      .then(function (h) {
-        user.password = h;
-        var all = users();
-        all[email] = user;
-        saveUsers(all);
-        show("login", true);
-        $("li-email").value = email;
-        status("Account created. You can log in now.", "good");
-      });
+    window.sbRemember(true);
+    return sb.auth.signUp({
+      email: email,
+      password: value("su-password"),
+      options: { data: { full_name: value("su-name") }, emailRedirectTo: redirectTo }
+    }).then(function (res) {
+      if (res.error) {
+        if (/already|registered/i.test(res.error.message)) {
+          return setError("su-email", "An account with this email already exists.");
+        }
+        throw res.error;
+      }
+      var u = res.data.user;
+      /* With email confirmation on, Supabase hides existing emails by returning a user with no identities */
+      if (u && u.identities && u.identities.length === 0) {
+        return setError("su-email", "An account with this email already exists.");
+      }
+      if (res.data.session) { location.href = "portfolio.html"; return; }   /* confirmation turned off */
+      show("login", true);
+      $("li-email").value = email;
+      status("Account created. We sent a confirmation link to " + email + ". Open it, then log in.", "good");
+    });
   });
 
   onSubmit("login-form", function () {
-    var email = value("li-email").toLowerCase(), user = users()[email];
-    var remember = $("li-remember").checked;
-    /* Say which part is wrong, right under that field */
-    function fail(id, message) { setError(id, message); $(id).focus(); }
-    if (!user) return fail("li-email", "No account with this email in this browser. Sign up first.");
-    return hash(value("li-password"), user.salt).then(function (h) {
-      if (h !== user.password) return fail("li-password", "Incorrect password. Try again, or use Forgot password.");
-      endSession();
-      (remember ? localStorage : sessionStorage).setItem("session", JSON.stringify(email));
+    var email = value("li-email").toLowerCase();
+    window.sbRemember($("li-remember").checked);
+    return sb.auth.signInWithPassword({ email: email, password: value("li-password") }).then(function (res) {
+      if (res.error) {
+        var m = res.error.message.toLowerCase();
+        if (m.indexOf("not confirmed") > -1) {
+          setError("li-email", "Please confirm your email first. Check your inbox for the link.");
+          return $("li-email").focus();
+        }
+        if (m.indexOf("invalid login") > -1) {
+          setError("li-password", "Incorrect email or password. Try again, or use Forgot password.");
+          return $("li-password").focus();
+        }
+        throw res.error;
+      }
       location.href = "portfolio.html";
     });
   });
 
+  /* Supabase answers the same way whether or not the account exists, so nobody can probe for emails */
   onSubmit("forgot-form", function () {
-    var email = value("fp-email").toLowerCase(), user = users()[email];
-
-    /* Email not set up yet: keep the old direct-reset demo so the page still works */
-    if (!emailReady()) {
-      if (!user) return setError("fp-email", "No account with this email in this browser.");
-      resetEmail = email; resetToken = null;
-      show("reset", true);
-      $("rs-email").textContent = email;
-      status("Email sending is not set up yet, so you can reset directly (demo mode).", "good");
-      return;
-    }
-
-    var all = resets(), now = Date.now();
-    if (all[email] && now - all[email].sent < 60000) {
-      return setError("fp-email", "Please wait a minute before asking for another email.");
-    }
-    function done() {
+    var email = value("fp-email").toLowerCase();
+    return sb.auth.resetPasswordForEmail(email, { redirectTo: redirectTo }).then(function (res) {
+      if (res.error) throw res.error;
       show("login", true);
-      status("If an account exists for " + email + ", a reset link is on its way. It expires in " +
-        linkMinutes + " minutes. Check your spam folder too.", "good");
-    }
-    /* Same message whether or not the account exists, so nobody can probe for emails */
-    if (!user) { all[email] = { sent: now }; saveResets(all); return done(); }
-
-    var token = newSalt() + newSalt();
-    var link = location.href.split(/[?#]/)[0] + "?reset=" + token + "&email=" + encodeURIComponent(email);
-    return sha(token).then(function (h) {
-      all[email] = { hash: h, exp: now + linkMinutes * 60000, sent: now };
-      saveResets(all);
-      return sendEmail({
-        to_email: email, to_name: user.name, reset_link: link, expires_in: linkMinutes
-      });
-    }).then(done, function () {
-      var undo = resets(); delete undo[email]; saveResets(undo);
-      status("We could not send the email. Please try again later.", "bad");
+      status("If an account exists for " + email + ", a reset link is on its way. Check your spam folder too.", "good");
     });
   });
 
   onSubmit("reset-form", function () {
-    var all = users(), user = all[resetEmail];
-    return hash(value("rs-password"), user.salt).then(function (p) {
-      user.password = p;
-      saveUsers(all);
-      var r = resets(); delete r[resetEmail]; saveResets(r);   /* a link works once */
-      resetToken = null;
-      endSession();
-      show("login", true);
-      $("li-email").value = resetEmail;
-      status("Password changed. Log in with your new password.", "good");
+    return sb.auth.updateUser({ password: value("rs-password") }).then(function (res) {
+      if (res.error) {
+        if (/different|same/i.test(res.error.message)) {
+          return setError("rs-password", "Choose a password you have not used before.");
+        }
+        throw res.error;
+      }
+      return sb.auth.signOut().then(function () {
+        var e = resetEmail;
+        show("login", true);
+        $("li-email").value = e;
+        status("Password changed. Log in with your new password.", "good");
+      });
     });
   });
 
   /* Forgot email: match by full name and show only a hidden version of the address */
   onSubmit("findemail-form", function () {
-    function clean(t) { return t.toLowerCase().replace(/\s+/g, " ").trim(); }
-    var name = clean(value("fe-name")), all = users();
-    var hits = Object.keys(all).filter(function (e) { return clean(all[e].name) === name; }).map(maskEmail);
-    if (hits.length) {
-      status("Found: " + hits.join(", ") + ". Use your full email to log in.", "good");
-    } else {
-      status("No account with that name in this browser. Try a different spelling, or sign up.", "bad");
-    }
+    return sb.rpc("masked_emails_by_name", { p_name: value("fe-name") }).then(function (res) {
+      if (res.error) throw res.error;
+      var hits = res.data || [];
+      if (hits.length) {
+        status("Found: " + hits.join(", ") + ". Use your full email to log in.", "good");
+      } else {
+        status("No account with that name. Try a different spelling, or sign up.", "bad");
+      }
+    });
   });
 
-  /* Opening the link from the email: check the token, then show the reset form */
-  function openResetLink() {
-    var q = new URLSearchParams(location.search);
-    var token = q.get("reset"), email = (q.get("email") || "").toLowerCase();
-    history.replaceState(null, "", location.href.split(/[?#]/)[0]);   /* keep the token out of the address bar */
-    return sha(token).then(function (h) {
-      var rec = resets()[email];
-      if (!rec || rec.hash !== h || Date.now() > rec.exp || !users()[email]) {
-        show("login");
-        status("This reset link is invalid, already used, or expired. Please request a new one.", "bad");
-        return;
-      }
-      resetEmail = email; resetToken = token;
-      show("reset", true);
-      $("rs-email").textContent = email;
-    }).catch(function () {
-      show("login");
-      status("This reset link could not be checked. Open it in the same browser where you asked for it.", "bad");
-    });
+  /* ---------- Start-up ---------- */
+  if (!sb) {
+    status("Supabase is not set up yet. Fill in assets/js/supabase-config.js (see README.md).", "bad");
+    document.querySelectorAll("[type=submit]").forEach(function (b) { b.disabled = true; });
+    return;
   }
 
-  var current = session();
-  if (new URLSearchParams(location.search).get("reset")) openResetLink();
-  else if (current && users()[current]) location.replace("portfolio.html");   /* already logged in: straight to the portfolio */
+  var hash = new URLSearchParams((window.sbUrlHash || "").replace(/^#/, ""));
+
+  if (hash.get("error_description")) {
+    /* Expired or already-used email link */
+    show("login");
+    status("This link is invalid or has expired. Please request a new one.", "bad");
+  } else if (hash.get("type") === "recovery") {
+    /* Opened from the reset email: Supabase has signed the visitor in just for this step */
+    sb.auth.getSession().then(function (r) {
+      var s = r.data && r.data.session;
+      if (!s) { show("login"); status("This reset link is invalid or has expired. Please request a new one.", "bad"); return; }
+      resetEmail = s.user.email;
+      show("reset", true);
+      $("rs-email").textContent = resetEmail;
+    });
+  } else {
+    /* Already logged in (or just confirmed their email): straight to the portfolio */
+    sb.auth.getSession().then(function (r) {
+      if (r.data && r.data.session) location.replace("portfolio.html");
+    });
+  }
 })();

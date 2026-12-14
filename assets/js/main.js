@@ -1,8 +1,10 @@
 /* Portfolio page: log out link and active nav highlighting */
 (function () {
   // The top-right link logs the visitor out and returns to the login page
-  function logOut() {
-    try { localStorage.removeItem("session"); sessionStorage.removeItem("session"); } catch (e) {}
+  function logOut(e) {
+    e.preventDefault();
+    var go = function () { location.href = "index.html"; };
+    if (window.sb) window.sb.auth.signOut().then(go, go); else go();
   }
   var out = document.getElementById("account-link");
   if (out) {

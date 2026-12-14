@@ -11,17 +11,22 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/style.css">
+    <script src="assets/js/vendor/supabase.js"></script>
+    <script src="assets/js/supabase-config.js"></script>
+    <script src="assets/js/supabase-client.js"></script>
     <script>
-/* Members only: send visitors who are not logged in to the login page (front-end demo, not real security) */
+/* Members only: send visitors who are not logged in (Supabase session) to the login page.
+   This hides the page in the browser; it does not stop someone reading the raw HTML file. */
 (function () {
   var root = document.documentElement;
   root.style.visibility = "hidden";
-  try {
-    var s = JSON.parse(sessionStorage.getItem("session") || localStorage.getItem("session") || "null");
-    var u = JSON.parse(localStorage.getItem("users") || "{}");
-    if (s && u[s]) { root.style.visibility = ""; return; }
-  } catch (e) {}
-  location.replace("index.html");
+  function leave() { location.replace("index.html"); }
+  if (!window.sb) return leave();
+  window.sb.auth.getSession().then(function (r) {
+    if (r.data && r.data.session) root.style.visibility = "";
+    else leave();
+  }, leave);
+  window.sb.auth.onAuthStateChange(function (event) { if (event === "SIGNED_OUT") leave(); });
 })();
 </script>
 <script src="assets/js/theme.js"></script>
