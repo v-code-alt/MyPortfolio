@@ -1,7 +1,9 @@
 /* Login, sign up and forgot password for a static site.
    Front-end demo only: accounts live in this browser's localStorage, so this
-   does NOT protect anything. A real system needs a server to check passwords
-   and to email reset links. */
+   does NOT protect anything. A real system needs a server to check passwords.
+   Reset links are emailed through EmailJS (see email-config.js and README.md);
+   because accounts live in one browser, a link only works in the browser that
+   asked for it. */
 (function () {
   function $(id) { return document.getElementById(id); }
 
@@ -33,6 +35,32 @@
         return crypto.subtle.deriveBits(
           { name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, key, 256);
       }).then(hex);
+  }
+
+  function sha(text) {
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(hex);
+  }
+
+  /* ---------- Reset emails (EmailJS) ---------- */
+  var cfg = window.EMAIL_CONFIG || {};
+  var linkMinutes = cfg.linkMinutes || 15;
+  function emailReady() { return !!(cfg.serviceId && cfg.templateId && cfg.publicKey); }
+  function sendEmail(params) {
+    return fetch("https://api.emailjs.com/api/v1.0/email/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        service_id: cfg.serviceId, template_id: cfg.templateId,
+        user_id: cfg.publicKey, template_params: params
+      })
+    }).then(function (r) { if (!r.ok) throw new Error("send failed"); });
+  }
+  /* Only a hash of each token is stored, with an expiry; the token itself exists only in the email */
+  function resets() { return read("localStorage", "resets") || {}; }
+  function saveResets(r) { localStorage.setItem("resets", JSON.stringify(r)); }
+  function maskEmail(email) {
+    var parts = email.split("@"), domain = parts[1].split(".");
+    return parts[0].charAt(0) + "***@" + domain[0].charAt(0) + "***." + domain.slice(1).join(".");
   }
 
   /* ---------- Password checklist ---------- */
@@ -92,6 +120,7 @@
     "su-password": rules.newPassword,
     "su-confirm": rules.matches("su-password"),
     "fp-email": rules.email,
+    "fe-name": rules.required("Full name"),
     "rs-password": rules.newPassword,
     "rs-confirm": rules.matches("rs-password")
   };
@@ -99,8 +128,8 @@
   function setError(id, message) {
     var box = $(id).closest(".field");
     $(id + "-error").textContent = message || "";
-    /* Log in and forgot password only show errors: a green tick there would wrongly suggest the password is correct */
-    var quiet = /^(li|fp)-/.test(id);
+    /* Log in, forgot password and forgot email only show errors: a green tick there would wrongly suggest the password is correct */
+    var quiet = /^(li|fp|fe)-/.test(id);
     box.classList.toggle("invalid", !!message);
     box.classList.toggle("valid", !message && !quiet);
     $(id).setAttribute("aria-invalid", String(!!message));
@@ -158,7 +187,7 @@
   });
 
   /* ---------- Views ---------- */
-  var resetEmail = "";
+  var resetEmail = "", resetToken = null;
 
   function status(message, type) {
     var s = $("status");
@@ -178,10 +207,6 @@
     document.querySelectorAll("[aria-invalid]").forEach(function (e) { e.removeAttribute("aria-invalid"); });
     document.querySelectorAll(".peek[aria-pressed=true]").forEach(function (b) { b.click(); });
     if (focus) document.querySelector('[data-view="' + view + '"] h2').focus();
-  }
-  function showAccount(email, focus) {
-    show("account", focus);
-    $("ac-email").textContent = email;
   }
   document.querySelectorAll("[data-go]").forEach(function (b) {
     b.addEventListener("click", function () { show(b.dataset.go, true); });
@@ -229,16 +254,47 @@
       if (h !== user.password) return fail("li-password", "Incorrect password. Try again, or use Forgot password.");
       endSession();
       (remember ? localStorage : sessionStorage).setItem("session", JSON.stringify(email));
-      showAccount(email, true);
+      location.href = "portfolio.html";
     });
   });
 
   onSubmit("forgot-form", function () {
     var email = value("fp-email").toLowerCase(), user = users()[email];
-    if (!user) return setError("fp-email", "No account with this email in this browser.");
-    resetEmail = email;
-    show("reset", true);
-    $("rs-email").textContent = email;
+
+    /* Email not set up yet: keep the old direct-reset demo so the page still works */
+    if (!emailReady()) {
+      if (!user) return setError("fp-email", "No account with this email in this browser.");
+      resetEmail = email; resetToken = null;
+      show("reset", true);
+      $("rs-email").textContent = email;
+      status("Email sending is not set up yet, so you can reset directly (demo mode).", "good");
+      return;
+    }
+
+    var all = resets(), now = Date.now();
+    if (all[email] && now - all[email].sent < 60000) {
+      return setError("fp-email", "Please wait a minute before asking for another email.");
+    }
+    function done() {
+      show("login", true);
+      status("If an account exists for " + email + ", a reset link is on its way. It expires in " +
+        linkMinutes + " minutes. Check your spam folder too.", "good");
+    }
+    /* Same message whether or not the account exists, so nobody can probe for emails */
+    if (!user) { all[email] = { sent: now }; saveResets(all); return done(); }
+
+    var token = newSalt() + newSalt();
+    var link = location.href.split(/[?#]/)[0] + "?reset=" + token + "&email=" + encodeURIComponent(email);
+    return sha(token).then(function (h) {
+      all[email] = { hash: h, exp: now + linkMinutes * 60000, sent: now };
+      saveResets(all);
+      return sendEmail({
+        to_email: email, to_name: user.name, reset_link: link, expires_in: linkMinutes
+      });
+    }).then(done, function () {
+      var undo = resets(); delete undo[email]; saveResets(undo);
+      status("We could not send the email. Please try again later.", "bad");
+    });
   });
 
   onSubmit("reset-form", function () {
@@ -246,6 +302,8 @@
     return hash(value("rs-password"), user.salt).then(function (p) {
       user.password = p;
       saveUsers(all);
+      var r = resets(); delete r[resetEmail]; saveResets(r);   /* a link works once */
+      resetToken = null;
       endSession();
       show("login", true);
       $("li-email").value = resetEmail;
@@ -253,12 +311,40 @@
     });
   });
 
-  $("logout").addEventListener("click", function () {
-    endSession();
-    show("login", true);
-    status("You have logged out.", "good");
+  /* Forgot email: match by full name and show only a hidden version of the address */
+  onSubmit("findemail-form", function () {
+    function clean(t) { return t.toLowerCase().replace(/\s+/g, " ").trim(); }
+    var name = clean(value("fe-name")), all = users();
+    var hits = Object.keys(all).filter(function (e) { return clean(all[e].name) === name; }).map(maskEmail);
+    if (hits.length) {
+      status("Found: " + hits.join(", ") + ". Use your full email to log in.", "good");
+    } else {
+      status("No account with that name in this browser. Try a different spelling, or sign up.", "bad");
+    }
   });
 
+  /* Opening the link from the email: check the token, then show the reset form */
+  function openResetLink() {
+    var q = new URLSearchParams(location.search);
+    var token = q.get("reset"), email = (q.get("email") || "").toLowerCase();
+    history.replaceState(null, "", location.href.split(/[?#]/)[0]);   /* keep the token out of the address bar */
+    return sha(token).then(function (h) {
+      var rec = resets()[email];
+      if (!rec || rec.hash !== h || Date.now() > rec.exp || !users()[email]) {
+        show("login");
+        status("This reset link is invalid, already used, or expired. Please request a new one.", "bad");
+        return;
+      }
+      resetEmail = email; resetToken = token;
+      show("reset", true);
+      $("rs-email").textContent = email;
+    }).catch(function () {
+      show("login");
+      status("This reset link could not be checked. Open it in the same browser where you asked for it.", "bad");
+    });
+  }
+
   var current = session();
-  if (current && users()[current]) showAccount(current);
+  if (new URLSearchParams(location.search).get("reset")) openResetLink();
+  else if (current && users()[current]) location.replace("portfolio.html");   /* already logged in: straight to the portfolio */
 })();

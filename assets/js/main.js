@@ -1,12 +1,13 @@
-/* Portfolio page: account link label and active nav highlighting */
+/* Portfolio page: log out link and active nav highlighting */
 (function () {
-  // Show "Account" instead of "Login" when signed in
-  try {
-    if (localStorage.getItem("session") || sessionStorage.getItem("session")) {
-      var acc = document.getElementById("account-link");
-      if (acc) acc.textContent = "Account";
-    }
-  } catch (e) {}
+  // The top-right link logs the visitor out and returns to the login page
+  var out = document.getElementById("account-link");
+  if (out) {
+    out.textContent = "Log out";
+    out.addEventListener("click", function () {
+      try { localStorage.removeItem("session"); sessionStorage.removeItem("session"); } catch (e) {}
+    });
+  }
 
   // Highlight the nav link of the section currently in view
   var links = document.querySelectorAll("nav a");
