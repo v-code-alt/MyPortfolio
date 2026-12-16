@@ -1,10 +1,14 @@
 /* Portfolio page: log out link and active nav highlighting */
 (function () {
   // The top-right link logs the visitor out and returns to the login page
-  function logOut(e) {
-    e.preventDefault();
-    var go = function () { location.href = "index.html"; };
-    if (window.sb) window.sb.auth.signOut().then(go, go); else go();
+  function logOut() {
+    try {
+      localStorage.removeItem("session"); sessionStorage.removeItem("session");
+      /* also end a Supabase login */
+      [localStorage, sessionStorage].forEach(function (st) {
+        Object.keys(st).forEach(function (k) { if (/^sb-.+-auth-token$/.test(k)) st.removeItem(k); });
+      });
+    } catch (e) {}
   }
   var out = document.getElementById("account-link");
   if (out) {

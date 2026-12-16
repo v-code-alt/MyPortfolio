@@ -13,11 +13,8 @@ assets/
   css/style.css       Shared styles (both pages)
   js/theme.js         Dark / light theme (loaded in <head>)
   js/main.js          portfolio.html: nav highlight, Login/Account label
-  js/auth.js          Login page: validation, password checklist, Supabase sign up / log in / reset
-  js/supabase-config.js  Your Supabase URL and anon key (fill in, see below)
-  js/supabase-client.js  Creates the shared Supabase client
-  js/vendor/supabase.js  supabase-js 2.119.2 (UMD build, no CDN needed)
-supabase/schema.sql   Run once in the Supabase SQL Editor
+  js/auth.js          Login page: validation, password checklist, reset emails
+  js/email-config.js  Your EmailJS keys (fill in, see below)
   js/assistant.js     "Ask me" portfolio assistant
   img/                Favicon and profile placeholder
 ```
@@ -34,25 +31,38 @@ All links are relative, so it works both at that address and on a custom domain.
 ## Before you publish
 
 - Replace `assets/img/profile-placeholder.svg` with your real photo (keep the file name or update `portfolio.html`), and update the `alt` text.
-- Fill in `assets/js/supabase-config.js` (see below), otherwise the login page shows "Supabase is not set up yet".
+- The login page is a front-end demo: accounts are stored only in the visitor's browser. Do not use real passwords.
 
-## Accounts with Supabase (free tier)
+## Make "Forgot password" send a real email (EmailJS, free tier)
 
-Accounts are saved in your Supabase project, so they work on any device. Supabase hashes the passwords and sends the confirmation and password-reset emails.
+GitHub Pages has no server, so the email is sent through [EmailJS](https://www.emailjs.com).
 
-1. Create a project at [supabase.com](https://supabase.com) (free plan).
-2. **SQL Editor > New query**: paste `supabase/schema.sql` and **Run**.
-3. **Project Settings > API**: copy the **Project URL** and the **anon / publishable key** into `assets/js/supabase-config.js`. Never use the `service_role` key.
-4. **Authentication > URL Configuration**: set **Site URL** to your live address (for example `https://<username>.github.io/<repository>/`) and add these to **Redirect URLs**: `https://<username>.github.io/<repository>/index.html` and `http://localhost:*` for testing.
-5. **Authentication > Sign In / Providers > Email**: keep **Confirm email** on, and optionally raise the minimum password length to 8.
-6. Test: sign up, open the confirmation email, log in. Your accounts show under **Authentication > Users** and the names under **Table Editor > profiles**.
+1. Create a free EmailJS account and **Add New Service** (Gmail or another provider). Copy its **Service ID**.
+2. **Email Templates > Create New Template**. Set:
+   - **To Email:** `{{to_email}}`
+   - **Subject:** `Reset your password`
+   - **Body:** `Hi {{to_name}}, open this link to choose a new password (it expires in {{expires_in}} minutes): {{reset_link}}`
+   Save and copy the **Template ID**.
+3. **Account > General**: copy your **Public Key**.
+4. Paste the three values into `assets/js/email-config.js`.
+5. In EmailJS, restrict the key to your site's domain (**Account > Security**) so others cannot use it.
 
-**Good to know**
-- Open the site over `https://` or `http://localhost` (not by double-clicking the file) so the email links come back to it.
-- Supabase's built-in email sender has a very low hourly limit. For heavy use, add your own SMTP under **Authentication > SMTP Settings**.
-- The members-only check hides `portfolio.html` in the browser. It does not stop someone from reading the raw HTML file, so keep private information out of it.
-- Old accounts from the previous browser-only version are not carried over; people sign up again.
+Until the three values are filled in, Forgot password uses the old direct-reset demo.
+
+**Limits to know about:** accounts are still stored only in each visitor's browser, so a reset link works only in the browser that requested it. Reset links are single-use and expire after 15 minutes. For real accounts that work on any device, use a backend such as Firebase Authentication or Supabase.
+
+## Real accounts on any device (Supabase, free tier)
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. **SQL Editor > New query**: paste everything from `supabase-setup.sql` and **Run**.
+3. **Project Settings > API**: copy the **Project URL** and the **anon public** key into `assets/js/supabase-config.js`. Never use the `service_role` key.
+4. **Authentication > URL Configuration**: set **Site URL** to your GitHub Pages address (for example `https://yourname.github.io/repo/`) and add the same address under **Redirect URLs**. Reset and confirmation links will not work without this.
+5. Optional: **Authentication > Sign In / Providers > Email**: turn **Confirm email** off while testing.
+
+Once the two values are filled in, sign up, log in, Forgot password and Forgot email use Supabase, and Supabase sends the reset emails (EmailJS is no longer used). While they are empty, the browser-only demo still runs.
+
+Supabase's built-in mailer is limited to a few emails per hour. For more, add your own SMTP under **Authentication > SMTP Settings**.
 
 ## Forgot email
 
-On the login page, **Forgot email?** asks for the full name used at sign up and shows a partly hidden address (for example `j***@g***.com`). It uses the `masked_emails_by_name` function from `schema.sql`.
+On the login page, **Forgot email?** asks for the full name used at sign up and shows a partly hidden address (for example `j***@g***.com`).
