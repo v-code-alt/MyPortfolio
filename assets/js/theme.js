@@ -8,6 +8,20 @@
     document.documentElement.setAttribute("data-theme", "light");
   }
 
+  /* Stay in tune: follow the device setting when no choice is saved, and a change made in another tab */
+  function sync() {
+    var dark;
+    try {
+      var s = localStorage.getItem("theme");
+      dark = s ? s === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    } catch (e) { return; }
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    var btn = document.getElementById("theme-toggle");
+    if (btn) { btn.title = dark ? "Switch to light mode" : "Switch to dark mode"; btn.setAttribute("aria-label", btn.title); }
+  }
+  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", sync); } catch (e) {}
+  window.addEventListener("storage", function (e) { if (e.key === "theme") sync(); });
+
   document.addEventListener("DOMContentLoaded", function () {
     var btn = document.getElementById("theme-toggle");
     if (!btn) return;

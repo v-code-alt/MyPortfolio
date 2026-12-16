@@ -4,6 +4,6 @@
    NEVER paste the "service_role" key here. While these are empty, the login page keeps
    using the browser-only demo accounts. */
 window.SUPABASE_CONFIG = {
-  url: "https://rfmajmchurmwdaebnkcn.supabase.co",      // e.g. "https://abcdxyzcompany.supabase.co"
-  anonKey: "sb_publishable__fQBcyU3oErIiNgn3xTPMw_FX_kQ37K"   // the long "anon public" key
+  url: "",      // e.g. "https://abcdxyzcompany.supabase.co"
+  anonKey: ""   // the long "anon public" key
 };
