@@ -16,6 +16,8 @@
                 var dark;
                 try {
                     var s = localStorage.getItem("theme");
+                    /* phones and tablets always follow the browser setting */
+                    if (matchMedia("(hover: none) and (pointer: coarse)").matches) s = null;
                     dark = s ? s === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
                 } catch (e) { dark = false; }
                 document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");

@@ -357,3 +357,14 @@ header a:focus-visible,header button:focus-visible{outline-color:#93c5fd}
 }
 .menu-toggle{cursor:pointer;color:#fff;background:transparent;border:2px solid #93c5fd;border-radius:999px;transition:all .25s}
 .menu-toggle:hover{box-shadow:var(--glow)}
+
+/* Tell the browser this site draws its own light and dark themes, so "force dark" / auto-dark modes
+   (Opera, Chrome, Samsung Internet) do not darken it a second time */
+:root{color-scheme:light}
+[data-theme="dark"]{color-scheme:dark}
+
+/* ===== Follow the browser's dark mode ===== */
+:root{color-scheme:light}
+[data-theme="dark"]{color-scheme:dark}
+/* Phones and tablets follow the browser / device setting, so the toggle button is a computer-only feature */
+@media(hover:none) and (pointer:coarse){#theme-toggle{display:none!important}}
